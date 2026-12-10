@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Equipamentos de Tradução</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--tx:#1b1d22;--mu:#6b7280;--ac:#2563eb;--ok:#16a34a;--bd:#e3e5ea}
+@media (prefers-color-scheme:dark){:root{--bg:#111317;--card:#1b1e24;--tx:#eceef2;--mu:#9aa1ad;--ac:#5b8cff;--ok:#34c26a;--bd:#2c3038;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:1.25rem;margin:4px 0 16px;display:flex;justify-content:space-between;align-items:center}
+h1 a{font-size:.85rem;font-weight:400;color:var(--mu)}
+h2{font-size:1rem;margin:24px 0 8px;display:flex;justify-content:space-between}
+h2 span{color:var(--mu);font-weight:400}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px}
+label{display:block;font-size:.85rem;color:var(--mu);margin:10px 0 4px}
+input,select{width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font-size:1rem}
+button{width:100%;margin-top:14px;padding:13px;border:0;border-radius:10px;background:var(--ac);color:#fff;font-size:1rem;font-weight:600}
+button:disabled{opacity:.5}
+ul{list-style:none;margin:0;padding:0}
+li{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px;margin-bottom:8px;display:flex;gap:10px;align-items:center}
+li img{width:48px;height:48px;object-fit:cover;border-radius:8px;flex:none;cursor:pointer}
+.i{flex:1;min-width:0}.n{font-weight:600}.m{font-size:.82rem;color:var(--mu)}
+li input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ok)}
+li.done{opacity:.7}
+.eq{background:var(--ac);color:#fff;border-radius:6px;padding:1px 7px;font-size:.8rem;margin-left:4px}
+.msg{color:var(--mu);font-size:.9rem;padding:6px 0}
+.hide{display:none}
+.loc{font-size:.78rem;color:var(--mu);margin-top:2px}
+#filtro{margin-bottom:10px}
+#zoom{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:9}
+#zoom img{max-width:95%;max-height:90%}
+</style>
+</head>
+<body>
+<main>
+<h1>🎧 Equipamentos <a href="#" id="sair" class="hide">Sair</a></h1>
+
+<section id="login" class="card hide">
+  <strong>Entrar</strong>
+  <label for="email">E-mail</label><input id="email" type="email" autocomplete="username">
+  <label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password">
+  <button id="entrar">Entrar</button>
+  <div class="msg" id="stL"></div>
+</section>
+
+<div id="app" class="hide">
+  <section class="card">
+    <strong>Nova pessoa</strong>
+    <label for="local">Local</label>
+    <select id="local"><option value="">Selecione o local…</option></select>
+    <label for="nome">Nome</label><input id="nome" autocomplete="off">
+    <label for="tel">Telefone</label><input id="tel" type="tel" inputmode="tel">
+    <label for="eq">Nº do equipamento</label><input id="eq" inputmode="numeric">
+    <label for="foto">Foto da identidade (JPG)</label><input id="foto" type="file" accept=".jpg,.jpeg,image/jpeg">
+    <button id="salvar">Cadastrar</button>
+    <div class="msg" id="st"></div>
+  </section>
+  <h2>Em aberto <span id="cA">0</span></h2>
+  <select id="filtro" aria-label="Filtrar por local"><option value="">Todos os locais</option></select>
+  <ul id="aberto"></ul>
+  <h2>Devolvidos <span id="cO">0</span></h2><ul id="ok"></ul>
+</div>
+</main>
+<div id="zoom"><img alt=""></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// ⚠️ Cole aqui os dados do seu projeto (Supabase > Project Settings > API)
+const SUPABASE_URL = "https://opdjqaejcgqohotuabmo.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_4n4JZkQUdeGg6azFXid8kA_VM7dqAQq";
+
+const LOCAIS = ["PALCO HORIZONTES - 23","PALCO CONECTA - 24","PALCO ORIGEM - 31","PALCO TRANSFORMA - 32","COZINHA - 48"];
+LOCAIS.forEach(l=>{["local","filtro"].forEach(id=>{const o=document.createElement("option");o.value=o.textContent=l;document.getElementById(id).append(o)})});
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $ = id => document.getElementById(id);
+let pessoas = [], fotos = {};
+
+const fmt = d => new Date(d).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+const msg = t => $("st").textContent = t;
+
+function item(p){
+  const li=document.createElement("li"); if(p.devolvido) li.className="done";
+  if(p.foto_path && fotos[p.foto_path]){
+    const im=document.createElement("img"); im.src=fotos[p.foto_path]; im.alt="Identidade";
+    im.onclick=()=>{$("zoom").querySelector("img").src=im.src;$("zoom").style.display="flex"}; li.append(im);
+  }
+  const d=document.createElement("div"); d.className="i";
+  const n=document.createElement("div"); n.className="n"; n.textContent=p.nome;
+  const e=document.createElement("span"); e.className="eq"; e.textContent="#"+p.equipamento; n.append(e);
+  const m=document.createElement("div"); m.className="m";
+  m.textContent=p.telefone+" | cad. "+fmt(p.criado_em)+(p.devolvido&&p.devolvido_em?" | dev. "+fmt(p.devolvido_em):"");
+  const lc=document.createElement("div"); lc.className="loc"; lc.textContent="📍 "+(p.local||"Sem local");
+  d.append(n,lc,m); li.append(d);
+  const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=p.devolvido; cb.title="Devolvido";
+  cb.onchange=async()=>{
+    cb.disabled=true;
+    const {error}=await sb.from("pessoas").update({devolvido:cb.checked,devolvido_em:cb.checked?new Date().toISOString():null}).eq("id",p.id);
+    if(error){msg("Não foi possível atualizar. Tente de novo.");cb.checked=!cb.checked;cb.disabled=false;return}
+    carregar();
+  };
+  li.append(cb); return li;
+}
+
+function render(){
+  const fl=$("filtro").value;
+  const ab=pessoas.filter(p=>!p.devolvido&&(!fl||p.local===fl)), ok=pessoas.filter(p=>p.devolvido)
+    .sort((x,y)=>new Date(y.devolvido_em||0)-new Date(x.devolvido_em||0));
+  $("aberto").replaceChildren(...ab.map(item)); $("ok").replaceChildren(...ok.map(item));
+  $("cA").textContent=ab.length; $("cO").textContent=ok.length;
+  if(!ab.length) $("aberto").innerHTML='<div class="msg">'+(fl?'Ninguém com equipamento neste local.':'Ninguém com equipamento.')+'</div>';
+  if(!ok.length) $("ok").innerHTML='<div class="msg">Nenhuma devolução ainda.</div>';
+}
+
+async function carregar(){
+  const {data,error}=await sb.from("pessoas").select("*").order("criado_em",{ascending:false});
+  if(error){msg("Erro ao carregar: "+error.message);return}
+  pessoas=data;
+  const paths=data.map(p=>p.foto_path).filter(Boolean).filter(p=>!fotos[p]);
+  if(paths.length){
+    const {data:urls}=await sb.storage.from("identidades").createSignedUrls(paths,3600);
+    (urls||[]).forEach(u=>{if(u.signedUrl) fotos[u.path]=u.signedUrl});
+  }
+  render();
+}
+
+// Reduz a foto para ~1280px antes de enviar
+function comprimir(file){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{
+  const s=Math.min(1,1280/Math.max(img.width,img.height));const c=document.createElement("canvas");
+  c.width=img.width*s;c.height=img.height*s;c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  c.toBlob(b=>b?res(b):rej(new Error("Falha na imagem")),"image/jpeg",.8);URL.revokeObjectURL(img.src)};
+  img.onerror=()=>rej(new Error("Imagem inválida"));img.src=URL.createObjectURL(file)})}
+
+$("salvar").onclick=async()=>{
+  const local=$("local").value, nome=$("nome").value.trim(), tel=$("tel").value.trim(), eq=$("eq").value.trim(), f=$("foto").files[0];
+  if(!local) return msg("Selecione o local primeiro.");
+  if(!nome||!tel||!eq) return msg("Preencha nome, telefone e nº do equipamento.");
+  if(f && !/\.jpe?g$/i.test(f.name) && f.type!=="image/jpeg") return msg("A foto precisa ser JPG ou JPEG.");
+  if(pessoas.some(p=>!p.devolvido&&p.equipamento===eq)) return msg("O equipamento #"+eq+" já está em aberto com outra pessoa.");
+  $("salvar").disabled=true; msg("Salvando…");
+  try{
+    let foto_path=null;
+    if(f){
+      foto_path=crypto.randomUUID()+".jpg";
+      const {error}=await sb.storage.from("identidades").upload(foto_path,await comprimir(f),{contentType:"image/jpeg"});
+      if(error) throw error;
+    }
+    const {error}=await sb.from("pessoas").insert({local,nome,telefone:tel,equipamento:eq,foto_path});
+    if(error) throw error;
+    ["nome","tel","eq","foto"].forEach(i=>$(i).value=""); msg("Cadastrado ✔"); carregar();
+  }catch(err){msg("Erro ao salvar: "+err.message)}
+  $("salvar").disabled=false;
+};
+
+$("entrar").onclick=async()=>{
+  $("stL").textContent="Entrando…";
+  const {error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("senha").value});
+  $("stL").textContent=error?"E-mail ou senha incorretos.":"";
+};
+$("sair").onclick=async e=>{e.preventDefault();await sb.auth.signOut()};
+$("filtro").onchange=render;
+$("zoom").onclick=()=>$("zoom").style.display="none";
+
+let canal=null;
+sb.auth.onAuthStateChange((_ev,session)=>{
+  const logado=!!session;
+  $("login").classList.toggle("hide",logado); $("app").classList.toggle("hide",!logado); $("sair").classList.toggle("hide",!logado);
+  if(logado){
+    carregar();
+    // Atualiza sozinho se outro celular cadastrar/marcar algo
+    if(!canal) canal=sb.channel("pessoas").on("postgres_changes",{event:"*",schema:"public",table:"pessoas"},carregar).subscribe();
+  } else if(canal){sb.removeChannel(canal);canal=null}
+});
+</script>
+</body>
+</html>
