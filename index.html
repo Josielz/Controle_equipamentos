@@ -52,7 +52,7 @@ li.done{opacity:.7}
     <label for="local">Local</label>
     <select id="local"><option value="">Selecione o local…</option></select>
     <label for="nome">Nome</label><input id="nome" autocomplete="off">
-    <label for="tel">Telefone</label><input id="tel" type="tel" inputmode="tel">
+    <label for="tel">Telefone</label><input id="tel" type="tel" inputmode="numeric" placeholder="(00) 0 0000-0000" maxlength="16">
     <label for="eq">Nº do equipamento</label><input id="eq" inputmode="numeric">
     <label for="foto">Foto da identidade (JPG)</label><input id="foto" type="file" accept=".jpg,.jpeg,image/jpeg">
     <button id="salvar">Cadastrar</button>
@@ -138,6 +138,7 @@ $("salvar").onclick=async()=>{
   const local=$("local").value, nome=$("nome").value.trim(), tel=$("tel").value.trim(), eq=$("eq").value.trim(), f=$("foto").files[0];
   if(!local) return msg("Selecione o local primeiro.");
   if(!nome||!tel||!eq) return msg("Preencha nome, telefone e nº do equipamento.");
+  if(tel.replace(/\D/g,"").length!==11) return msg("Telefone incompleto: use DDD + 9 dígitos.");
   if(f && !/\.jpe?g$/i.test(f.name) && f.type!=="image/jpeg") return msg("A foto precisa ser JPG ou JPEG.");
   if(pessoas.some(p=>!p.devolvido&&p.equipamento===eq)) return msg("O equipamento #"+eq+" já está em aberto com outra pessoa.");
   $("salvar").disabled=true; msg("Salvando…");
@@ -162,6 +163,15 @@ $("entrar").onclick=async()=>{
 };
 $("sair").onclick=async e=>{e.preventDefault();await sb.auth.signOut()};
 $("filtro").onchange=render;
+// Máscara do telefone: (00) 0 0000-0000
+$("tel").oninput=e=>{
+  const d=e.target.value.replace(/\D/g,"").slice(0,11);let v=d;
+  if(d.length>0) v="("+d.slice(0,2);
+  if(d.length>=3) v+=") "+d.slice(2,3);
+  if(d.length>=4) v+=" "+d.slice(3,7);
+  if(d.length>=8) v+="-"+d.slice(7);
+  e.target.value=v;
+};
 $("zoom").onclick=()=>$("zoom").style.display="none";
 
 let canal=null;
